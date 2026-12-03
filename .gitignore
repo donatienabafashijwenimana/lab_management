@@ -1,0 +1,20 @@
+# dependencies & build output
+node_modules/
+dist/
+
+# local development scratch (test databases, cookie jars, logs)
+.tmp/
+
+# uploaded files and logs (never commit user uploads or secrets)
+backend/storage/uploads/*
+!backend/storage/uploads/.gitkeep
+backend/storage/logs/*
+!backend/storage/logs/.gitkeep
+
+# local configuration overrides
+backend/config/config.local.php
+.env
+.env.local
+
+# local development database
+.devdb/
