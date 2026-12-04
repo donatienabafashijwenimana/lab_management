@@ -15,18 +15,21 @@ the data now comes from MySQL instead of `localStorage`.
 # 1. Install frontend dependencies
 npm install
 
-# 2. Create the database (schema + demo data)
+# 2. Install PHP dependencies
+composer install --working-dir=backend --no-dev
+
+# 3. Create the database (schema + demo data)
 mysql -u root -p < backend/database/schema.sql
 mysql -u root -p < backend/database/seed.sql
 
-# 3. Create the least-privilege database user (see docs/DEPLOYMENT.md)
+# 4. Create the least-privilege database user (see docs/DEPLOYMENT.md)
 mysql -u root -p -e "CREATE USER 'lab_user'@'localhost' IDENTIFIED BY 'lab_pass_2026'; \
 GRANT SELECT, INSERT, UPDATE, DELETE ON lab_management.* TO 'lab_user'@'localhost';"
 
-# 4. Terminal A – PHP API on :8000
+# 5. Terminal A – PHP API on :8000
 php -S 127.0.0.1:8000 -t backend/public backend/public/router.php
 
-# 5. Terminal B – React app on :5173 (proxies /api and /uploads to :8000)
+# 6. Terminal B – React app on :5173 (proxies /api and /uploads to :8000)
 npm run dev
 ```
 
@@ -62,6 +65,7 @@ Passwords are stored as bcrypt hashes in MySQL; sessions are server-side with an
 | **React Router v6** | Client-side routing with role guards |
 | **SCSS** | Custom global styles |
 | **PHP 8** | REST API (PDO, sessions, CSRF, RBAC) |
+| **PHPMailer** | Authenticated Gmail SMTP for password reset |
 | **MySQL 8 / MariaDB 10.5+** | Normalised 3NF relational database |
 
 ---
@@ -82,6 +86,8 @@ src/                          # React frontend (design unchanged)
 │   └── StatCard.jsx         # Reusable KPI card
 ├── pages/
 │   ├── LoginPage.jsx        # Auth page with role selector
+│   ├── ForgotPasswordPage.jsx # Email-based password recovery request
+│   ├── ResetPasswordPage.jsx # Set a password with a reset link
 │   ├── DashboardPage.jsx    # Overview with stats + recent data
 │   ├── ComputersPage.jsx    # Full CRUD, DataGrid, image upload
 │   ├── ReservationsPage.jsx # Booking with conflict prevention
@@ -119,7 +125,7 @@ The schema, normalisation rationale and ER diagram are documented in
 [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md) and
 [`docs/ER_DIAGRAM.md`](docs/ER_DIAGRAM.md).
 
-Tables: `users`, `computers`, `software` (catalogue), `computer_software`
+Tables include `users`, `password_resets`, `computers`, `software` (catalogue), `computer_software`
 (junction), `computer_active_sessions`, `reservations`, `maintenance_jobs`,
 `usage_logs`.
 

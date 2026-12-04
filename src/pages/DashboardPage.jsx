@@ -72,6 +72,7 @@ export default function DashboardPage() {
   const isAdmin = currentUser?.role === 'admin';
   const [reservedPCs, setReservedPCs] = useState([]);
   const [labAvailability, setLabAvailability] = useState([]);
+  const [upcomingLabs, setUpcomingLabs] = useState([]);
   const [availabilityError, setAvailabilityError] = useState('');
   const [clock, setClock] = useState(Date.now());
   const today = localDateString();
@@ -111,6 +112,7 @@ export default function DashboardPage() {
         const data = await api.get('/lab-reservations/availability');
         if (active) {
           setLabAvailability(data.items.map((item) => ({ ...item, fetchedAt: Date.now() })));
+          setUpcomingLabs(data.upcoming.map((item) => ({ ...item, fetchedAt: Date.now() })));
           setAvailabilityError('');
         }
       } catch (err) {
@@ -171,7 +173,44 @@ export default function DashboardPage() {
       <Box className={`stat-cards${isStudent ? ' student-stat-cards' : ''}${isStaff ? ' staff-stat-cards' : ''}`}>
         {isStaff ? (
           <>
-            <StatCard label="Upcoming Lab Availability" value={labAvailability.length === 0 ? '—' : labAvailability[0].secondsRemaining === 0 ? 'Now' : formatRemaining(Math.max(0, labAvailability[0].secondsRemaining - Math.floor((clock - labAvailability[0].fetchedAt) / 1000))).replace('Available in ', '')} icon={<EventAvailableIcon />} color="#7C3AED" sub={labAvailability[0]?.laboratoryName || 'No operational unlocked labs'} />
+            <Panel title="Upcoming Confirmed Lab Availability">
+              {availabilityError ? (
+                <Alert severity="error">{availabilityError}</Alert>
+              ) : upcomingLabs.length === 0 ? (
+                <EmptyMessage>No confirmed upcoming lab reservations.</EmptyMessage>
+              ) : (
+                upcomingLabs.map((lab) => {
+                  const secondsRemaining = Math.max(
+                    0,
+                    lab.secondsRemaining - Math.floor((clock - lab.fetchedAt) / 1000)
+                  );
+                  return (
+                    <Box
+                      key={`${lab.laboratoryId}-${lab.availableAt}`}
+                      display="flex"
+                      justifyContent="space-between"
+                      alignItems="center"
+                      gap={2}
+                      py={1.1}
+                      sx={{ borderBottom: `1px solid ${theme.palette.divider}`, '&:last-child': { borderBottom: 0 } }}
+                    >
+                      <Typography variant="body2" fontWeight={600} noWrap>{lab.laboratoryName}</Typography>
+                      <Box textAlign="right">
+                        <Typography variant="body2" color={lab.isCurrentlyReserved ? 'warning.main' : 'text.primary'}>
+                          {lab.isCurrentlyReserved
+                            ? formatRemaining(secondsRemaining)
+                            : `Reservation starts ${formatReservationDateTime(lab.reservationStartsAt, today)}`}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {lab.isCurrentlyReserved ? 'Available at' : 'Available after'} {formatReservationDateTime(lab.availableAt, today)}
+                          {!lab.isCurrentlyReserved && ` · ${formatRemaining(secondsRemaining).replace('Available in ', '')}`}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  );
+                })
+              )}
+            </Panel>
             <StatCard label="Available Labs" value={labAvailability.filter((lab) => lab.availableNow).length} icon={<EventAvailableIcon />} color="#168A52" sub="Operational and unreserved now" />
             <StatCard label="Available PCs" value={available} icon={<ComputerIcon />} color="#168A52" sub={`${computers.length} ready to reserve`} />
             <StatCard label="Total Reservations" value={reservations.length} icon={<ScheduleIcon />} color={theme.palette.primary.main} sub="Your computer reservations" />
@@ -251,7 +290,7 @@ export default function DashboardPage() {
         {isStudent && (
           <Grid item xs={12} lg={6}>
             <Panel
-              title="Upcoming PC Availability"
+              title="Upcoming Confirmed PC Availability"
               action={<Button component={RouterLink} to="/computers" size="small">View all PCs</Button>}
             >
               {availabilityError ? (

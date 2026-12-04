@@ -1,0 +1,10 @@
+{
+  "name": "rpkarongi/computer-lab-management-api",
+  "description": "PHP REST API for the RP Karongi computer laboratory management system",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": ">=8.1",
+    "phpmailer/phpmailer": "^6.10"
+  }
+}

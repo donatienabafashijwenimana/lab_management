@@ -118,7 +118,7 @@ export default function LabReservationsPage() {
 
   const columns = [
     { field: 'laboratoryName', headerName: 'Laboratory', flex: 1, minWidth: 170 },
-    { field: 'reservedBy', headerName: 'Reserved By', flex: 1, minWidth: 160 },
+    ...(canConfirm ? [{ field: 'reservedBy', headerName: 'Reserved By', flex: 1, minWidth: 160 }] : []),
     { field: 'date', headerName: 'Date', width: 120 },
     {
       field: 'time',

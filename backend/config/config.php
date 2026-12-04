@@ -8,6 +8,21 @@ declare(strict_types=1);
  * Every value can be overridden with an environment variable so the same code
  * runs on a developer machine and on the production server.
  */
+
+// Load local development secrets without committing them to the repository.
+// Real environment variables always take precedence over values in .env.
+$localEnvFile = dirname(__DIR__) . '/.env';
+if (is_file($localEnvFile)) {
+    $localEnv = parse_ini_file($localEnvFile, false, INI_SCANNER_RAW);
+    if (is_array($localEnv)) {
+        foreach ($localEnv as $key => $value) {
+            if (is_string($key) && getenv($key) === false && is_scalar($value)) {
+                putenv($key . '=' . (string) $value);
+            }
+        }
+    }
+}
+
 return [
     'app' => [
         'name'  => 'RP Karongi - Computer Laboratory Management API',
@@ -28,6 +43,18 @@ return [
         'name'     => 'LABSESSID',
         'lifetime' => 60 * 60 * 8, // 8 hours
         'secure'   => filter_var(getenv('SESSION_SECURE') ?: 'false', FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    'password_reset' => [
+        'app_url' => rtrim(getenv('CLINIC_APP_URL') ?: 'http://localhost:5713', '/'),
+        'mail_from' => getenv('CLINIC_MAIL_FROM') ?: 'ishdeveloper001@gmail.com',
+        'mail_from_name' => getenv('CLINIC_MAIL_FROM_NAME') ?: 'RP Karongi Lab',
+        'mail_host' => getenv('CLINIC_MAIL_HOST') ?: 'smtp.gmail.com',
+        'mail_port' => (int) (getenv('CLINIC_MAIL_PORT') ?: '587'),
+        'mail_username' => getenv('CLINIC_MAIL_USERNAME') ?: 'ishdeveloper001@gmail.com',
+        'mail_password' => getenv('CLINIC_MAIL_PASSWORD') ?: '',
+        'mail_encryption' => strtolower(getenv('CLINIC_MAIL_ENCRYPTION') ?: 'tls'),
+        'token_lifetime_seconds' => 3600,
     ],
 
     'cors' => [

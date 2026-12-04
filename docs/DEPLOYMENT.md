@@ -5,6 +5,7 @@
 | Component | Minimum |
 |-----------|---------|
 | PHP | 8.1 (tested on 8.4) with `pdo_mysql`, `fileinfo`, `mbstring`, `json` |
+| Composer | 2.x, to install PHPMailer |
 | MySQL | 8.0 or MariaDB 10.5+ (tested on MariaDB 11.8) |
 | Node.js | 18+ (only to build/serve the SPA) |
 | Web server | Apache 2.4 + `mod_rewrite` (+ `mod_headers`), or PHP's built-in server for development |
@@ -28,6 +29,7 @@ administrator before starting the updated API:
 mariadb -u root -p < backend/database/lab_reservations_migration.sql
 mariadb -u root -p < backend/database/staff_data_ownership_migration.sql
 mariadb -u root -p < backend/database/lab_lock_migration.sql
+mariadb -u root -p < backend/database/password_reset_migration.sql
 ```
 
 The application database user does not have permission to alter the schema.
@@ -56,6 +58,14 @@ The backend reads environment variables (defaults in `backend/config/config.php`
 | `APP_ENV` | `production` | Environment name |
 | `APP_DEBUG` | `false` | Include exception text in 500 responses (development only) |
 | `SESSION_SECURE` | `false` | Set `true` behind HTTPS |
+| `CLINIC_APP_URL` | `http://localhost:5713` | Frontend origin used in password reset links |
+| `CLINIC_MAIL_FROM` | `ishdeveloper001@gmail.com` | Sender address |
+| `CLINIC_MAIL_HOST` | `smtp.gmail.com` | SMTP server |
+| `CLINIC_MAIL_PORT` | `587` | SMTP server port |
+| `CLINIC_MAIL_USERNAME` | `ishdeveloper001@gmail.com` | SMTP account |
+| `CLINIC_MAIL_PASSWORD` | *(unset)* | SMTP app password; required to send reset links |
+| `CLINIC_MAIL_ENCRYPTION` | `tls` | SMTP encryption (`tls` or `ssl`) |
+| `CLINIC_MAIL_FROM_NAME` | `RP Karongi Lab` | Sender name shown in reset emails |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Only used when the SPA is on another origin |
 | `UPLOAD_DIR` | `backend/storage/uploads/computers` | Where images are stored |
 | `UPLOAD_URL_PREFIX` | `/uploads/computers` | Public URL prefix for images (change for sub-directory installs) |
@@ -66,11 +76,24 @@ The SPA reads at build time:
 |----------|---------|---------|
 | `VITE_API_BASE_URL` | `/api` | API base URL. Keep `/api` when a reverse proxy serves both from one origin |
 
+Install backend dependencies with `composer install --working-dir=backend --no-dev`.
+Password reset uses authenticated Gmail SMTP through PHPMailer.
+Set `CLINIC_MAIL_PASSWORD` to a Gmail app password in the API server's
+environment; do not put it in source control or use an account's regular
+password. Also set `CLINIC_APP_URL` to the public frontend URL and apply
+`password_reset_migration.sql` to existing databases. Reset tokens are
+single-use, expire after one hour, and are stored only as SHA-256 hashes.
+
 ## 4. Development
 
 ```bash
 # 1. Dependencies
 npm install
+composer install --working-dir=backend --no-dev
+
+# Set these in the API process environment; use a Gmail app password.
+export CLINIC_MAIL_PASSWORD="your-gmail-app-password"
+export CLINIC_APP_URL="http://localhost:5713"
 
 # 2. Terminal A – API (port 8000)
 DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=lab_management \

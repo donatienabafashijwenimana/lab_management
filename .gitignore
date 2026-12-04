@@ -1,6 +1,7 @@
 # dependencies & build output
 node_modules/
 dist/
+backend/vendor/
 
 # local development scratch (test databases, cookie jars, logs)
 .tmp/

@@ -89,6 +89,10 @@ export default function LoginPage() {
           }}
         />
 
+        <Button component={RouterLink} to="/forgot-password" fullWidth size="small" sx={{ mb: 2, mt: -2 }}>
+          Forgot password?
+        </Button>
+
         <Button
           variant="contained" fullWidth size="large"
           onClick={handleLogin}

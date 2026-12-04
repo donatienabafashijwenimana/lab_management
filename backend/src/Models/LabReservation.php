@@ -36,7 +36,7 @@ final class LabReservation extends Model
              FROM laboratories l
              LEFT JOIN lab_reservations lr
                ON lr.laboratory_id = l.id
-              AND lr.status <> 'Cancelled'
+               AND lr.status = 'Confirmed'
               AND (lr.reserved_date > ? OR (lr.reserved_date = ? AND lr.end_time > ?))
              WHERE l.operational_status = 'Operational' AND l.is_locked = 0
              ORDER BY l.id, lr.reserved_date, lr.start_time",
@@ -97,6 +97,46 @@ final class LabReservation extends Model
         );
 
         return $availability;
+    }
+
+    /** @return list<array{laboratoryId: int, laboratoryName: string, reservationStartsAt: string, availableAt: string, secondsRemaining: int, isCurrentlyReserved: bool}> */
+    public function upcomingReservations(DateTimeImmutable $now): array
+    {
+        $today = $now->format('Y-m-d');
+        $time = $now->format('H:i:s');
+        $rows = $this->fetchAll(
+            "SELECT lr.laboratory_id, l.name AS laboratory_name,
+                    lr.reserved_date, lr.start_time, lr.end_time
+             FROM lab_reservations lr
+             JOIN laboratories l ON l.id = lr.laboratory_id
+             WHERE lr.status = 'Confirmed'
+               AND l.operational_status = 'Operational'
+               AND l.is_locked = 0
+               AND (lr.reserved_date > ? OR (lr.reserved_date = ? AND lr.end_time > ?))
+             ORDER BY lr.reserved_date, lr.end_time, lr.laboratory_id
+             LIMIT 5",
+            [$today, $today, $time]
+        );
+
+        return array_map(static function (array $row) use ($now): array {
+            $start = new DateTimeImmutable(
+                $row['reserved_date'] . ' ' . $row['start_time'],
+                $now->getTimezone()
+            );
+            $end = new DateTimeImmutable(
+                $row['reserved_date'] . ' ' . $row['end_time'],
+                $now->getTimezone()
+            );
+
+            return [
+                'laboratoryId' => (int) $row['laboratory_id'],
+                'laboratoryName' => (string) $row['laboratory_name'],
+                'reservationStartsAt' => $start->format('Y-m-d H:i:s'),
+                'availableAt' => $end->format('Y-m-d H:i:s'),
+                'secondsRemaining' => max(0, $end->getTimestamp() - $now->getTimestamp()),
+                'isCurrentlyReserved' => $start <= $now,
+            ];
+        }, $rows);
     }
 
     /** @return array<string, mixed>|null */

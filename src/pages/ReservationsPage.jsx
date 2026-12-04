@@ -376,19 +376,23 @@ export default function ReservationsPage() {
                 ))}
               </TextField>
             </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField label="Name *" fullWidth value={form.studentName}
-                InputProps={{ readOnly: true }}
-                error={!!errors.studentName}
-                helperText={errors.studentName || (canManage ? 'From the selected user account' : 'From your signed-in account')} />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField label="Email *" fullWidth value={form.studentEmail}
-                InputProps={{ readOnly: true }}
-                error={!!errors.studentEmail}
-                helperText={errors.studentEmail || (canManage ? 'From the selected user account' : 'From your signed-in account')}
-                type="email" />
-            </Grid>
+            {canManage && (
+              <>
+                <Grid item xs={12} sm={6}>
+                  <TextField label="Name *" fullWidth value={form.studentName}
+                    InputProps={{ readOnly: true }}
+                    error={!!errors.studentName}
+                    helperText="From the selected user account" />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField label="Email *" fullWidth value={form.studentEmail}
+                    InputProps={{ readOnly: true }}
+                    error={!!errors.studentEmail}
+                    helperText="From the selected user account"
+                    type="email" />
+                </Grid>
+              </>
+            )}
             <Grid item xs={12} sm={4}>
               <TextField label="Date *" type="date" fullWidth value={form.date}
                 onChange={(e) => { setForm((f) => ({ ...f, date: e.target.value })); setConflictErr(''); }}

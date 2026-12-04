@@ -36,7 +36,10 @@ final class LabReservationController extends Controller
     public function availability(Request $request): void
     {
         $now = new \DateTimeImmutable('now', new \DateTimeZone('Africa/Kigali'));
-        Response::success(['items' => $this->reservations->availability($now)]);
+        Response::success([
+            'items' => $this->reservations->availability($now),
+            'upcoming' => $this->reservations->upcomingReservations($now),
+        ]);
     }
 
     public function store(Request $request): void

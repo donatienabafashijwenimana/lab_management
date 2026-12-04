@@ -17,7 +17,15 @@ DB_USER="${DB_USER:-lab_user}"
 DB_PASS="${DB_PASS:-lab_pass_2026}"
 DB_NAME="${DB_NAME:-lab_management}"
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+RESET_TEST_USER_ID=""
+cleanup() {
+  if [ -n "$RESET_TEST_USER_ID" ]; then
+    mysql --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" \
+      -e "DELETE FROM users WHERE id=$RESET_TEST_USER_ID;" >/dev/null 2>&1
+  fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
 PASS=0
 FAIL=0
 CODE=""
@@ -494,6 +502,37 @@ check "session ended" 401 "$CODE"
 CODE=$(curl -s -b "$TMP/jar-staff.txt" -c "$TMP/jar-staff.txt" -H 'Content-Type: application/json' \
   -H "X-CSRF-Token: $STAFF_CSRF" -d '{}' -o /dev/null -w '%{http_code}' "$BASE/api/auth/logout")
 check "old token invalid after logout" 419 "$CODE"
+
+# ── 9a. Password recovery ────────────────────────────────────────────────────
+say "Password recovery"
+RESET_EMAIL="password-reset-test-$$@example.invalid"
+mysql --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" \
+  -e "INSERT INTO users (full_name, email, password_hash, role, is_active)
+      VALUES ('Password Reset Test', '$RESET_EMAIL', 'not-a-hash', 'student', 1);" 2>/dev/null
+RESET_TEST_USER_ID=$(mysql --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" -N -B "$DB_NAME" \
+  -e "SELECT id FROM users WHERE email='$RESET_EMAIL' LIMIT 1;" 2>/dev/null)
+RESET_TOKEN="$(printf '%064x' "$$")"
+mysql --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" \
+  -e "INSERT INTO password_resets (user_id, token_hash, expires_at)
+      VALUES ($RESET_TEST_USER_ID, SHA2('$RESET_TOKEN', 256), DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 HOUR));" 2>/dev/null
+STUDENT_CSRF=$(new_session student)
+req POST /api/auth/reset-password student "{\"token\":\"$RESET_TOKEN\",\"password\":\"Resetpass123\",\"passwordConfirmation\":\"Resetpass123\"}"
+check "valid reset token changes password" 200 "$CODE"
+req POST /api/auth/reset-password student "{\"token\":\"$RESET_TOKEN\",\"password\":\"Resetpass456\",\"passwordConfirmation\":\"Resetpass456\"}"
+check "reset token is single-use" 422 "$CODE"
+login student "$RESET_EMAIL" Resetpass123
+check "new password can sign in" 200 "$CODE"
+
+EXPIRED_TOKEN="$(printf '%064x' "$(( $$ + 1 ))")"
+mysql --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" \
+  -e "INSERT INTO password_resets (user_id, token_hash, expires_at)
+      VALUES ($RESET_TEST_USER_ID, SHA2('$EXPIRED_TOKEN', 256), DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MINUTE))
+      ON DUPLICATE KEY UPDATE token_hash=VALUES(token_hash), expires_at=VALUES(expires_at), created_at=CURRENT_TIMESTAMP;" 2>/dev/null
+req POST /api/auth/reset-password student "{\"token\":\"$EXPIRED_TOKEN\",\"password\":\"Resetpass456\",\"passwordConfirmation\":\"Resetpass456\"}"
+check "expired reset token rejected" 422 "$CODE"
+mysql --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" \
+  -e "DELETE FROM users WHERE id=$RESET_TEST_USER_ID;" 2>/dev/null
+RESET_TEST_USER_ID=""
 
 # ── 10. Database persistence check ───────────────────────────────────────────
 say "Persistence"

@@ -16,6 +16,10 @@ use App\Core\Router;
 
 $root = __DIR__;
 
+if (is_file($root . '/vendor/autoload.php')) {
+    require_once $root . '/vendor/autoload.php';
+}
+
 // ── PSR-4 style autoloader for the App\ namespace ────────────────────────────
 spl_autoload_register(static function (string $class) use ($root): void {
     $prefix = 'App\\';

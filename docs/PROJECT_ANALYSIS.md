@@ -1,161 +1,194 @@
-# Project Analysis — RP Karongi Computer Laboratory Management System
+# Current System Report — RP Karongi Computer Laboratory Management System
 
-This document records what the existing React frontend actually does, so the
-database and PHP API were designed from observed behaviour rather than assumptions.
+## 1. System overview
 
-## 1. Source inventory (before the change)
+The Computer Laboratory Management System manages computers, laboratories,
+software installations, reservations, maintenance, usage records, users, and
+malfunction reports for RP Karongi College. It is a role-based web application
+with a React single-page frontend, a PHP REST API, and a MariaDB/MySQL database.
+The API is authoritative for validation, reservation conflicts, and access
+control.
 
-| Area | Files | Notes |
-|------|-------|-------|
-| Routing / theme | `src/App.jsx`, `src/main.jsx`, `src/utils/theme.js` | BrowserRouter, MUI `ThemeProvider`, dark/light theme |
-| Layout | `src/components/layout/AppShell.jsx`, `Sidebar.jsx`, `Topbar.jsx` | Collapsible sidebar, role-filtered navigation, theme switches, user chip |
-| Shared components | `src/components/StatCard.jsx` | KPI card used by the dashboard |
-| Pages | `DashboardPage`, `ComputersPage`, `ReservationsPage`, `MaintenancePage`, `UsageLogsPage`, `AnalyticsPage`, `LoginPage` | 6 working modules + sign-in |
-| State | `src/store/useStore.js` | Zustand + `persist` to `localStorage`, seeded arrays |
-| Mock data | `src/data/seedData.js` | 5 computers, 3 reservations, 3 maintenance jobs, 7 usage logs |
-| Styles | `src/styles/global.scss` | Layout, chips, upload area, login card |
-| Dead files | `VotersPage.jsx`, `VotingPage.jsx`, `CandidatesPage.jsx`, `ResultsDashboardPage.jsx`, `AuditLogsPage.jsx` | **0 bytes, never imported or routed** — leftovers from another module, left untouched |
+## 2. Technology and structure
 
-`README.md` described 7 pages, but the build only routed 6 modules plus login.
-The five empty pages were not part of the system, so they were excluded from the
-data model rather than inventing tables for them.
+| Layer | Implementation |
+|---|---|
+| Frontend | React 18, Vite, React Router, MUI, SCSS |
+| Client state | Zustand cache, persisted theme preference |
+| Tables and charts | MUI DataGrid and Recharts |
+| Backend | PHP 8, PDO, JSON REST API |
+| Database | MySQL/MariaDB, relational schema |
+| Authentication | PHP sessions, HttpOnly cookie, CSRF tokens, role checks |
 
-## 2. Modules and operations observed
+Important directories:
 
-### Computers
-- MUI DataGrid with sorting, quick filtering, pagination (10/25/50).
-- "Add New Computer" dialog: inventory ID, name, type, OS, condition, status,
-  location, processor, RAM, storage, display, purchase date, comma-separated
-  software, image upload with preview.
-- View dialog: specs, installed software chips, current session, maintenance
-  history.
-- Edit and delete with confirmation dialog.
-- Students: see **only Available** computers and get a **Reserve** button instead
-  of view/edit/delete. Staff/admin: full table and buttons.
-- Client validation: required fields, inventory ID `[A-Z0-9-]+`, email, option
-  lists, image type (JPEG/PNG/WEBP/GIF) and 5 MB limit.
+- `src/pages/` — dashboards and management pages.
+- `src/components/` — shared layout, navigation, and dashboard components.
+- `src/store/useStore.js` — API-backed application state.
+- `backend/src/Controllers/` and `backend/src/Models/` — API behavior and
+  database access.
+- `backend/routes/api.php` — endpoint and middleware configuration.
+- `backend/database/` — schema, seed data, and migrations.
+- `backend/tests/` — API and browser integration tests.
 
-### Reservations
-- DataGrid with ID, computer, student, email, date, time slot, purpose, status.
-- Add dialog: computer (excludes "Under Maintenance"), student name/email,
-  date, start/end, purpose, status (status control disabled for students).
-- Overlap check: same computer + same date + `start < otherEnd && end > otherStart`.
-- Students can edit/delete **only their own Pending** reservations (row click
-  opens edit; delete button appears only in that case). Staff/admin manage all.
-- Statuses: Pending, Confirmed, Cancelled.
-
-### Maintenance
-- DataGrid with computer, type (Routine/Repair/Upgrade/Inspection), technician,
-  scheduled/completed dates, status, cost in RWF.
-- Staff/admin only (sidebar hides it for students and the page has no write UI
-  for them).
-- Validation: computer, technician, scheduled date, description required; cost
-  numeric.
-
-### Usage logs
-- DataGrid with computer, user, date, time slot, duration in minutes, purpose.
-- "Add New Log" dialog; duration computed from start/end (`end - start` minutes).
-- Delete with confirmation. Available in the sidebar to staff/admin; students can
-  still reach the route and the dashboard uses the data.
-- Validation: computer, user, date, start/end (end after start), purpose.
+## 3. Application modules
 
 ### Dashboard
-- Derived metrics: available / in use / under maintenance counts, today's
-  reservation count, pending maintenance jobs, total usage sessions.
-- Computer status list, five most recent usage logs, first four reservations.
 
-### Analytics
-- Six charts derived entirely from the loaded collections: daily sessions/minutes
-  (7 days), computer status donut, peak hours (7 AM–7 PM), sessions per
-  computer, maintenance by type, reservation trend.
+- **Students** see their name, available-PC and own-reservation summary cards,
+  available computers, and a countdown list of up to five PCs with the nearest
+  upcoming reservation availability. Reservation-owner details are not exposed
+  in that availability feed. The recent-usage panel is not shown.
+- **Staff** see a 2-by-2 summary-card grid for upcoming lab availability,
+  available labs, available PCs, and their computer-reservation count.
+- **Administrators** see computer and operational metrics, recent usage logs,
+  and maintenance/usage summary cards.
+- Dashboard availability summaries refresh while the dashboard is open.
 
-### Login
-- Role toggle with demo accounts (student and admin were the only two in code;
-  the README also documents a staff account).
-- Email format validation, password visibility toggle, theme toggle.
+The general upcoming-reservations panel has been removed from all dashboards.
 
-## 3. Roles actually used by the code
+### Computers
 
-| Role | Evidence | Capabilities |
-|------|----------|--------------|
-| `admin` | login account, `canEdit` checks, sidebar roles | everything |
-| `staff` | README account, `canEdit`, sidebar roles, `canManage` | manage computers, maintenance, usage logs; book for anybody |
-| `student` | login account, sidebar filtering, reserve-only UI, delete guard | read computers/analytics/usage logs, book own pending slots, see dashboard |
+The computer page provides a searchable, sortable, paginated DataGrid with
+computer details, status, and reservation actions. Administrators manage
+computer records, including image uploads. Students and staff cannot add, edit,
+or delete computers. Staff computer listings are restricted to available
+machines.
 
-`staff` existed in the code's permission logic but had no login button — the PHP
-seed and login screen now expose it so the role is usable.
+### Computer reservations
 
-## 4. Data model observed in the mock data
+Reservations include a computer, the reserving person's name and email, date,
+start/end times, purpose, and status (`Pending`, `Confirmed`, or `Cancelled`).
+The table supports viewing details and role-appropriate actions.
 
-- **Computer**: inventory ID, name, type, OS, condition, status, location,
-  processor, RAM, storage, display, software list, image, purchase date, optional
-  current session (`name`, `sessionStart`), maintenance history
-  (`date`, `type`, `notes`).
-- **Reservation**: computer reference **and duplicated `computerName`**, student
-  name/email, date, start/end, purpose, status.
-- **Maintenance job**: computer reference + `computerName`, type, technician,
-  scheduled/completed date, status, description, parts, cost.
-- **Usage log**: computer reference + `computerName`, user, date, start/end,
-  duration, purpose.
-- **User**: name, email, password, role.
+- Students can list and view only their own reservations, create reservations
+  for themselves, and edit, cancel, or delete their own pending reservations.
+- Staff can create and cancel their own reservations; they cannot approve or
+  reject reservations.
+- Administrators can review and change reservation status, but cannot create
+  computer reservations.
+- New reservations and non-cancellation edits must start in the future.
+- The API prevents overlapping active reservations on the same computer.
+  Cancelled reservations do not hold a time slot.
 
-## 5. Frontend operations that required a backend
+### Laboratories and lab reservations
 
-| Frontend operation | Data touched |
-|--------------------|--------------|
-| Sign in / sign out / session restore | users |
-| Load all tables | computers, reservations, maintenance_jobs, usage_logs |
-| Add/update/delete computer (+ image) | computers, computer_software, software, filesystem |
-| Book / edit / cancel reservation | reservations |
-| Add/update/delete maintenance job | maintenance_jobs |
-| Add/delete usage log | usage_logs |
-| Dashboard + analytics (derived) | reads all of the above |
+Administrators manage laboratory details, operating state, and lock status.
+Staff can view laboratories, including availability and lock status.
 
-## 6. Information flow between modules
+Lab reservations record a laboratory, date, time range, purpose, status, and
+the reserving staff account. The table displays the **Reserved By** column.
+Only staff may create lab reservations. Administrators can confirm or cancel
+them; staff can cancel their own. Students are allowed by the application route
+and read API to request their own lab-reservation records, although the sidebar
+does not currently show them a Lab Reservations link. Since creation is
+staff-only, students do not have a normal workflow for creating such records.
+Locked or non-operational laboratories cannot be reserved or confirmed.
 
+### Maintenance
+
+Maintenance records include computer, job type, technician, schedule,
+completion, status, description, parts, and cost. The management page is
+administrator-only in the frontend. The API validates required fields,
+completion dates, and computer references.
+
+### Usage logs
+
+Usage records store computer, user, date, start/end time, purpose, and a
+database-generated duration. The frontend route is available to administrators
+and students; staff can create/update/delete logs through the API. Student
+usage-log reads are filtered to records matching the student's account name.
+
+### Software
+
+Software installations are managed through an administrator-only frontend
+page. The API supports listing for administrators and installation changes by
+staff or administrators.
+
+### Malfunction reports
+
+Students and administrators can access the malfunction-report page. The API
+accepts authenticated reports and allows staff or administrators to update or
+delete them.
+
+### Users and analytics
+
+User administration is administrator-only. Analytics are available to
+administrators and students and present usage, computer status, peak hours,
+maintenance, and reservation trends.
+
+### Password recovery
+
+Users can request a password reset email from the sign-in page and set a new
+password with the emailed link. Reset tokens are stored as hashes, expire after
+one hour, are single-use, and requests receive a generic response that does not
+reveal whether an account exists. Sending requires authenticated Gmail SMTP
+credentials for PHPMailer and the additive `password_reset_migration.sql` on
+existing databases.
+
+## 4. Role summary
+
+| Capability | Student | Staff | Administrator |
+|---|---|---|---|
+| View computers | Yes | Available computers | Yes |
+| Manage computer records | No | No | Yes |
+| Create computer reservation | Own account | Own account | No |
+| Manage computer reservation | Own pending reservation | Cancel own | Review/change statuses |
+| Create lab reservation | No | Yes | No |
+| Manage lab reservation | Limited to own records | Cancel own | Confirm/cancel |
+| Manage laboratory records | No | View | Yes |
+| Manage users | No | No | Yes |
+| View analytics | Yes | No | Yes |
+
+Permissions are enforced by the API in addition to the frontend route and
+navigation controls.
+
+## 5. Data model
+
+The database contains these principal tables:
+
+- `users`
+- `password_resets`
+- `laboratories`
+- `computers`
+- `software`
+- `computer_software`
+- `computer_active_sessions`
+- `reservations`
+- `lab_reservations`
+- `maintenance_jobs`
+- `usage_logs`
+
+Computer software uses a catalogue and junction table. Reservations and
+maintenance/usage records reference computers. Database constraints and
+foreign keys maintain relationships; usage duration is generated from the
+stored time range.
+
+## 6. Validation and security
+
+- Password-authenticated sessions use an HttpOnly cookie; state-changing API
+  requests require a CSRF token.
+- Password reset uses cryptographically random, hashed, expiring tokens with
+  per-account request throttling and generic account-enumeration-safe responses.
+- API middleware and controller checks enforce roles and record ownership.
+- User input is validated in the frontend for usability and again in PHP.
+- Computer and lab reservation start times must be in the future.
+- Reservation overlaps are checked server-side; lab reservations also check
+  laboratory operating and lock status.
+- Database reads and writes use PDO prepared statements.
+- Computer images are validated by type and size and served through the API.
+
+## 7. Running and validating the system
+
+Development instructions and demo accounts are in `README.md`. Run the PHP API
+on port `8000` and the Vite frontend on port `5173`.
+
+Relevant checks:
+
+```bash
+npm run build
+bash backend/tests/api_test.sh
+node backend/tests/ui_e2e.mjs
 ```
-login ──> session cookie ──> every request ──> role check
-computers ──> reservations (computer must exist and not be under maintenance)
-computers ──> maintenance_jobs (history shown inside the computer dialog)
-computers ──> computer_active_sessions (current session shown in the dialog)
-computers ──> usage_logs (duration and usage charts)
-reservations ──> dashboard "today" and "upcoming"
-maintenance_jobs ──> dashboard "pending jobs" and analytics "by type"
-usage_logs ──> dashboard "recent sessions" and analytics charts
-deleting a computer ──> removes its reservations, jobs, logs, sessions and image
-```
 
-## 7. Design decisions taken during the migration
-
-1. **Zustand stays, but as a cache.** Pages keep the same selectors and action
-   names; the store now loads from and writes to the API.
-2. **Server is authoritative.** Duplicate inventory IDs, reservation conflicts,
-   role rules and maintenance-completion rules are enforced in PHP even though
-   the dialogs also validate.
-3. **`computerName` is no longer stored** — it is joined from `computers`, which
-   removes the duplicate attribute the mock data carried.
-4. **Software is normalised** into a catalogue plus junction table instead of an
-   array repeated on every computer.
-5. **Maintenance history is not a second table** — completed maintenance jobs
-   already contain that history.
-6. **Duration is a generated column** so it cannot drift from the time range.
-7. **Dashboard/analytics remain client-side derivations** of the same API lists;
-   adding separate analytics endpoints would have meant untested, duplicated logic
-   and changed numbers.
-8. **Route protection follows the documented permissions**: students may read
-   usage logs (README explicitly grants this) so `/logs` stays reachable and
-   read-only, while `/maintenance` is the staff management module and redirects
-   students. The sidebar still hides both links, exactly as before, and the
-   dashboard still shows pending maintenance counts for students.
-9. **Cancelled reservations do not block a slot** (they no longer hold time).
-10. **The five empty page files were left untouched** — they are not part of the
-    app, and creating tables for them would have invented modules.
-
-## 8. What was deliberately preserved
-
-- All page layouts, MUI components, DataGrid columns, dialogs, chips, charts,
-  fonts, colours, theme toggles, sidebar behaviour and navigation labels.
-- The existing client-side validators (kept, with server errors layered on top).
-- The student "Reserve" flow and student delete guard.
-- Demo credentials for student and admin; staff credentials added because the
-  role already existed in every permission check.
+API assertions and browser checks are maintained under `backend/tests/`.

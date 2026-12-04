@@ -29,6 +29,8 @@ return static function (Router $router): void {
     // ── Authentication ───────────────────────────────────────────────────────
     $router->get('/api/auth/csrf', [AuthController::class, 'csrf']);
     $router->post('/api/auth/login', [AuthController::class, 'login'], ['csrf']);
+    $router->post('/api/auth/forgot-password', [AuthController::class, 'forgotPassword'], ['csrf']);
+    $router->post('/api/auth/reset-password', [AuthController::class, 'resetPassword'], ['csrf']);
     $router->post('/api/auth/logout', [AuthController::class, 'logout'], ['csrf']);
     $router->get('/api/auth/me', [AuthController::class, 'me']);
     $router->post('/api/auth/register', [AuthController::class, 'register'], ['csrf']);

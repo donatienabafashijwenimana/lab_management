@@ -73,7 +73,7 @@ final class Reservation extends Model
     }
 
     /**
-     * Return the next reservation per computer as a minimal availability view.
+     * Return the five confirmed reservations with the nearest end times.
      *
      * @return list<array{computerId: int, computerName: string, reservationStartsAt: string, availableAt: string, secondsRemaining: int, isCurrentlyReserved: bool}>
      */
@@ -85,66 +85,31 @@ final class Reservation extends Model
             "SELECT r.computer_id, c.name AS computer_name, r.reserved_date, r.start_time, r.end_time
              FROM reservations r
              JOIN computers c ON c.id = r.computer_id
-             WHERE r.status <> 'Cancelled'
+             WHERE r.status = 'Confirmed'
                AND (r.reserved_date > ? OR (r.reserved_date = ? AND r.end_time > ?))
-             ORDER BY r.computer_id, r.reserved_date, r.start_time",
+             ORDER BY r.reserved_date, r.end_time, r.computer_id",
             [$today, $today, $time]
         );
 
-        $byComputer = [];
-        foreach ($rows as $row) {
-            $byComputer[(int) $row['computer_id']][] = $row;
-        }
-
         $availability = [];
-        foreach ($byComputer as $computerId => $computerRows) {
-            $currentEnd = null;
-            $reservationStart = null;
-            $computerName = (string) $computerRows[0]['computer_name'];
-
-            foreach ($computerRows as $row) {
-                $start = new \DateTimeImmutable(
-                    $row['reserved_date'] . ' ' . $row['start_time'],
-                    $now->getTimezone()
-                );
-                $end = new \DateTimeImmutable(
-                    $row['reserved_date'] . ' ' . $row['end_time'],
-                    $now->getTimezone()
-                );
-
-                if ($currentEnd === null) {
-                    if ($end <= $now) {
-                        continue;
-                    }
-                    $reservationStart = $start;
-                    $currentEnd = $end;
-                    continue;
-                }
-
-                if ($start <= $currentEnd && $end > $currentEnd) {
-                    $currentEnd = $end;
-                } elseif ($start > $currentEnd) {
-                    break;
-                }
-            }
-
-            if ($currentEnd !== null) {
-                $availability[] = [
-                    'computerId' => $computerId,
-                    'computerName' => $computerName,
-                    'reservationStartsAt' => $reservationStart->format('Y-m-d H:i:s'),
-                    'availableAt' => $currentEnd->format('Y-m-d H:i:s'),
-                    'secondsRemaining' => max(0, $currentEnd->getTimestamp() - $now->getTimestamp()),
-                    'isCurrentlyReserved' => $reservationStart <= $now,
-                ];
-            }
+        foreach ($rows as $row) {
+            $start = new \DateTimeImmutable(
+                $row['reserved_date'] . ' ' . $row['start_time'],
+                $now->getTimezone()
+            );
+            $end = new \DateTimeImmutable(
+                $row['reserved_date'] . ' ' . $row['end_time'],
+                $now->getTimezone()
+            );
+            $availability[] = [
+                'computerId' => (int) $row['computer_id'],
+                'computerName' => (string) $row['computer_name'],
+                'reservationStartsAt' => $start->format('Y-m-d H:i:s'),
+                'availableAt' => $end->format('Y-m-d H:i:s'),
+                'secondsRemaining' => max(0, $end->getTimestamp() - $now->getTimestamp()),
+                'isCurrentlyReserved' => $start <= $now,
+            ];
         }
-
-        usort(
-            $availability,
-            static fn (array $left, array $right): int => $left['secondsRemaining'] <=> $right['secondsRemaining']
-        );
-
         return array_slice($availability, 0, 5);
     }
 
